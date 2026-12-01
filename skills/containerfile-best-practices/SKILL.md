@@ -9,25 +9,28 @@ metadata:
 
 # Containerfile best practices
 
-Apply every rule below whenever you write or change a container build file. Then build and run the
-image with Podman to check it works.
+Apply the rules below as defaults whenever you write or change a container build file. When a rule
+conflicts with the user's request or the project's existing setup, follow the project and mention the
+trade-off.
 
 ## Naming
 
-- Name the build file `Containerfile`. When you repair an existing `Dockerfile`, rename it to
-  `Containerfile` (`git mv` if the project uses git): Podman and Buildah read `Containerfile` first.
-- Add a `.containerignore` next to it (not `.dockerignore`) excluding at least secrets (`.env`,
-  `*.pem`, etc.), VCS data (`.git`, etc.) and local dependencies (`node_modules`, `.venv`,
-  `__pycache__`, etc.).
+- Name a new build file `Containerfile`. Keep an existing `Dockerfile` under its name: scripts and CI
+  may reference it, and Podman builds it as is.
+- Keep an ignore file at the root of the build context (the directory passed to `podman build`, not
+  the one holding the build file), excluding at least secrets (`.env`, `*.pem`, etc.), VCS data
+  (`.git`, etc.) and local dependencies (`node_modules`, `.venv`, `__pycache__`, etc.). If the
+  project has a `.dockerignore`, extend it; otherwise create a `.containerignore`. Podman reads
+  `.containerignore` instead of `.dockerignore` when both exist, so never add one beside the other.
 
 ## Base images
 
 - Use **fully qualified** names: `quay.io/hummingbird/nodejs:26`, not `nodejs:26`. Short names
   depend on each host's registry search list and can resolve to another image.
 - Pin every base image by **tag and digest**: `quay.io/hummingbird/nodejs:26@sha256:<digest>`.
-  Get the digest with `skopeo inspect --format '{{.Digest}}' docker://<image>:<tag>` or
-  `podman pull <image>:<tag> && podman image inspect --format '{{.Digest}}' <image>:<tag>`.
-  Keep the tag for readers and update bots; the digest is what gets built.
+  Use the multi-platform (manifest list) digest, not a single platform's, which
+  `podman image inspect` may return. Keep the tag for readers and update bots; the digest is what
+  gets built.
 - Prefer small, hardened bases such as the Hummingbird images (`quay.io/hummingbird/nodejs`,
   `quay.io/hummingbird/python`, `quay.io/hummingbird/go`, `quay.io/hummingbird/nginx`, ...), and use
   a multi-stage build when the app compiles or installs dependencies: build in the `-builder` tag
@@ -42,12 +45,14 @@ image with Podman to check it works.
   `runAsNonRoot` can only verify a number.
 - Use the exec (JSON) form for `CMD` and `ENTRYPOINT` so signals reach the app.
 - Never copy secrets into the image: copy only the files the app needs, and keep `.env` out through
-  `.containerignore`.
+  the ignore file.
 
 ## Check your work
 
 ```sh
+# <probe> runs inside the image: use a tool it ships
 podman build -t localhost/app:dev .
-podman run -d --rm --name app -p 8080:8080 localhost/app:dev
-curl -fsS http://127.0.0.1:8080/health
+podman run -d --rm --name app --health-cmd '<probe>' --health-interval 2s --health-retries 10 localhost/app:dev
+podman wait --condition healthy --condition unhealthy app
+podman healthcheck run app; podman stop app
 ```
