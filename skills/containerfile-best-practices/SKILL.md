@@ -13,6 +13,8 @@ Apply the rules below as defaults whenever you write or change a container build
 conflicts with the user's request or the project's existing setup, follow the project and mention the
 trade-off.
 
+For OpenShift, read [references/openshift.md](references/openshift.md).
+
 ## Naming
 
 - Name a new build file `Containerfile`. Keep an existing `Dockerfile` under its name: scripts and CI
