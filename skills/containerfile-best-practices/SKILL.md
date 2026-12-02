@@ -30,9 +30,11 @@ For OpenShift, read [references/openshift.md](references/openshift.md).
 - Use **fully qualified** names: `quay.io/hummingbird/nodejs:26`, not `nodejs:26`. Short names
   depend on each host's registry search list and can resolve to another image.
 - Pin every base image by **tag and digest**: `quay.io/hummingbird/nodejs:26@sha256:<digest>`.
-  Use the multi-platform (manifest list) digest, not a single platform's, which
-  `podman image inspect` may return. Keep the tag for readers and update bots; the digest is what
-  gets built.
+  Get the multi-platform digest with `skopeo inspect --format '{{.Digest}}' docker://<image>:<tag>`
+  or, without `skopeo`,
+  `podman run --rm quay.io/skopeo/stable inspect --format '{{.Digest}}' docker://<image>:<tag>`;
+  not `podman image inspect`, which may return a single platform's. Keep the tag for readers and
+  update bots; the digest is what gets built.
 - Prefer small, hardened bases such as the Hummingbird images (`quay.io/hummingbird/nodejs`,
   `quay.io/hummingbird/python`, `quay.io/hummingbird/go`, `quay.io/hummingbird/nginx`, ...), and use
   a multi-stage build when the app compiles or installs dependencies: build in the `-builder` tag
