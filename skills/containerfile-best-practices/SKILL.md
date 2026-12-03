@@ -38,12 +38,13 @@ For OpenShift, read [references/openshift.md](references/openshift.md).
 - Prefer small, hardened bases such as the Hummingbird images (`quay.io/hummingbird/nodejs`,
   `quay.io/hummingbird/python`, `quay.io/hummingbird/go`, `quay.io/hummingbird/nginx`, ...), and use
   a multi-stage build when the app compiles or installs dependencies: build in the `-builder` tag
-  (e.g. `quay.io/hummingbird/nodejs:26-builder`), run in the plain tag.
+  (e.g. `quay.io/hummingbird/nodejs:26-builder`), run in the plain tag, or in
+  `quay.io/hummingbird/static` / `core-runtime` for a compiled binary (Go, Rust).
 
 ## Runtime
 
 - Make the app health-checkable, e.g. a `/health` endpoint, so the orchestrator (Kubernetes probes,
-  Quadlet `HealthCmd=`) can probe it.
+  Quadlet `HealthCmd=`) can probe it. Not `HEALTHCHECK`: the OCI format drops it, Kubernetes ignores it.
 - Run as a non-root user with a **numeric** UID. If the base image already sets one (Hummingbird
   images run as `65532`), keep it; otherwise set one, e.g. `USER 1001`, not `USER node`. Kubernetes
   `runAsNonRoot` can only verify a number.
@@ -54,9 +55,12 @@ For OpenShift, read [references/openshift.md](references/openshift.md).
 ## Check your work
 
 ```sh
-# <probe> runs inside the image: use a tool it ships
+# <probe>: JSON form (the image may have no shell), with a tool it ships, e.g.
+# '["python3","-c","import urllib.request as u; u.urlopen(\"http://127.0.0.1:8080/health\")"]'
 podman build -t localhost/app:dev .
-podman run -d --rm --name app --health-cmd '<probe>' --health-interval 2s --health-retries 10 localhost/app:dev
-podman wait --condition healthy --condition unhealthy app
-podman healthcheck run app; podman stop app
+podman run -d --name app --health-cmd '<probe>' --health-interval 2s --health-retries 10 localhost/app:dev
+podman wait --condition healthy --condition unhealthy --condition exited app
+podman healthcheck run app   # exit 0 means healthy
+podman logs app              # if the check failed
+podman rm -f app
 ```
