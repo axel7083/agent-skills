@@ -22,9 +22,9 @@ For OpenShift, read [references/openshift.md](references/openshift.md).
 - Keep an ignore file at the root of the build context (the directory passed to `podman build`, not
   the one holding the build file), excluding at least secrets (`.env`, `*.pem`, etc.), VCS data
   (`.git`, etc.) and local dependencies (`node_modules`, `.venv`, `__pycache__`, etc.). If the
-  project has a `.dockerignore` or keeps a `Dockerfile`, use `.dockerignore` (Docker reads only that
-  one, Podman reads both); otherwise create a `.containerignore`. Podman reads `.containerignore`
-  instead of `.dockerignore` when both exist, so never add one beside the other.
+  project has an ignore file, extend it; otherwise create `.dockerignore` when it keeps a
+  `Dockerfile` (Docker reads only that one), else `.containerignore`. Podman reads
+  `.containerignore` instead of `.dockerignore` when both exist, so never add one beside the other.
 
 ## Base images
 
