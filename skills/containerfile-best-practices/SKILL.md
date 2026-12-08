@@ -22,8 +22,9 @@ For OpenShift, read [references/openshift.md](references/openshift.md).
 - Keep an ignore file at the root of the build context (the directory passed to `podman build`, not
   the one holding the build file), excluding at least secrets (`.env`, `*.pem`, etc.), VCS data
   (`.git`, etc.) and local dependencies (`node_modules`, `.venv`, `__pycache__`, etc.). If the
-  project has a `.dockerignore`, extend it; otherwise create a `.containerignore`. Podman reads
-  `.containerignore` instead of `.dockerignore` when both exist, so never add one beside the other.
+  project has a `.dockerignore` or keeps a `Dockerfile`, use `.dockerignore` (Docker reads only that
+  one, Podman reads both); otherwise create a `.containerignore`. Podman reads `.containerignore`
+  instead of `.dockerignore` when both exist, so never add one beside the other.
 
 ## Base images
 
@@ -57,8 +58,10 @@ For OpenShift, read [references/openshift.md](references/openshift.md).
 ```sh
 # <probe>: JSON form (the image may have no shell), with a tool it ships, e.g.
 # '["python3","-c","import urllib.request as u; u.urlopen(\"http://127.0.0.1:8080/health\")"]'
+# No tool in the image (e.g. `static`): use a health subcommand of the app binary, or publish the
+# port and `curl` it from the host.
 podman build -t localhost/app:dev .
-podman run -d --name app --health-cmd '<probe>' --health-interval 2s --health-retries 10 localhost/app:dev
+podman run -d --replace --name app --health-cmd '<probe>' --health-interval 2s --health-retries 10 localhost/app:dev
 podman wait --condition healthy --condition unhealthy --condition exited app
 podman healthcheck run app   # exit 0 means healthy
 podman logs app              # if the check failed
