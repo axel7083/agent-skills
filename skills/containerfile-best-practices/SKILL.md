@@ -39,8 +39,9 @@ For OpenShift, read [references/openshift.md](references/openshift.md).
 - Prefer small, hardened bases such as the Hummingbird images (`quay.io/hummingbird/nodejs`,
   `quay.io/hummingbird/python`, `quay.io/hummingbird/go`, `quay.io/hummingbird/nginx`, ...), and use
   a multi-stage build when the app compiles or installs dependencies: build in the `-builder` tag
-  (e.g. `quay.io/hummingbird/nodejs:26-builder`), run in the plain tag, or in
-  `quay.io/hummingbird/static` / `core-runtime` for a compiled binary (Go, Rust).
+  (e.g. `quay.io/hummingbird/nodejs:26-builder`), run in the plain tag. For a compiled binary, run
+  in `quay.io/hummingbird/static` if it is statically linked (Go with `CGO_ENABLED=0`), or
+  `quay.io/hummingbird/core-runtime` if it is linked against glibc (most Rust and cgo builds).
 
 ## Runtime
 
@@ -52,18 +53,27 @@ For OpenShift, read [references/openshift.md](references/openshift.md).
 - Use the exec (JSON) form for `CMD` and `ENTRYPOINT` so signals reach the app.
 - Never copy secrets into the image: copy only the files the app needs, and keep `.env` out through
   the ignore file.
+- Pass build-time secrets (npm or pip tokens) with `podman build --secret id=...,src=...` and
+  `RUN --mount=type=secret,id=...`, never `ARG`/`ENV`: those stay in the image history.
 
 ## Check your work
 
 ```sh
 # <probe>: JSON form (the image may have no shell), with a tool it ships, e.g.
-# '["python3","-c","import urllib.request as u; u.urlopen(\"http://127.0.0.1:8080/health\")"]'
-# No tool in the image (e.g. `static`): use a health subcommand of the app binary, or publish the
-# port and `curl` it from the host.
-podman build -t localhost/app:dev .
-podman run -d --replace --name app --health-cmd '<probe>' --health-interval 2s --health-retries 10 localhost/app:dev
-podman wait --condition healthy --condition unhealthy --condition exited app
-podman healthcheck run app   # exit 0 means healthy
-podman logs app              # if the check failed
-podman rm -f app
+# '["python3","-c","import urllib.request as u; u.urlopen(\"http://127.0.0.1:8080/health\")"]',
+# or a health subcommand of the app binary, e.g. '["/app","health"]'
+podman build -t localhost/cfbp-check:dev .
+podman run -d --replace --name cfbp-check --health-cmd '<probe>' --health-interval 2s --health-retries 10 localhost/cfbp-check:dev
+podman wait --condition healthy --condition unhealthy --condition exited cfbp-check
+podman healthcheck run cfbp-check   # exit 0 means healthy
+podman logs cfbp-check              # if the check failed
+podman rm -f cfbp-check
+```
+
+No probe at all (e.g. `static` without a health subcommand): check from the host instead.
+
+```sh
+podman run -d --replace --name cfbp-check -p 8080:8080 localhost/cfbp-check:dev
+curl -fsS --retry 10 --retry-delay 1 --retry-all-errors http://127.0.0.1:8080/health
+podman logs cfbp-check; podman rm -f cfbp-check
 ```
